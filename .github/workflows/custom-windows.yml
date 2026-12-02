@@ -6,6 +6,9 @@ name: Custom Windows build (portable)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - custom-build
 
 env:
   RD_SERVER: "45.78.72.69"
