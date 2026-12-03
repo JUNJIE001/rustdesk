@@ -24,7 +24,7 @@ jobs:
   generate-bridge:
     uses: ./.github/workflows/bridge.yml
     with:
-      use-cache: false
+      use-cache: true
 
   build-topmost:
     uses: ./.github/workflows/third-party-RustDeskTempTopMostWindow.yml
@@ -36,8 +36,15 @@ jobs:
       target_version: Windows10
 
   build-windows:
+    name: build-windows (${{ matrix.variant.name }})
     needs: [generate-bridge, build-topmost]
     runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        variant:
+          - { name: full, flags: "", suffix: "custom" }
+          - { name: controller, flags: "--outgoing-only", suffix: "controller" }
     env:
       TARGET: x86_64-pc-windows-msvc
       VCPKG_TRIPLET: x64-windows-static
@@ -51,7 +58,7 @@ jobs:
         shell: bash
         run: |
           python -m pip install Pillow
-          python branding/apply_branding.py --server "$RD_SERVER" --key "$RD_KEY"
+          python branding/apply_branding.py --server "$RD_SERVER" --key "$RD_KEY" ${{ matrix.variant.flags }}
           git status --short
           git -C libs/hbb_common diff --stat
 
@@ -107,8 +114,15 @@ jobs:
           vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
           doNotCache: true
 
+      - name: Restore vcpkg binary cache
+        id: vcpkg-cache
+        uses: ./.github/actions/vcpkg-cache-restore
+        with:
+          name: ${{ env.TARGET }}-${{ matrix.variant.name }}
+
       - name: Install vcpkg dependencies
         env:
+          VCPKG_BINARY_SOURCES: ${{ steps.vcpkg-cache.outputs.binary-sources }}
           VCPKG_DEFAULT_HOST_TRIPLET: ${{ env.VCPKG_TRIPLET }}
         shell: bash
         run: |
@@ -116,6 +130,17 @@ jobs:
             find "${VCPKG_ROOT}/" -name "*.log" | while read -r _1; do echo "$_1:"; cat "$_1"; done
             exit 1
           fi
+
+      - name: Save vcpkg binary cache
+        uses: ./.github/actions/vcpkg-cache-save
+        with:
+          name: ${{ env.TARGET }}-${{ matrix.variant.name }}
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.variant.name }}
+          cache-on-failure: true
 
       - name: Build rustdesk
         run: |
@@ -151,18 +176,18 @@ jobs:
           python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/rustdesk.exe
           popd
           mkdir -p ./output
-          mv ./target/release/rustdesk-portable-packer.exe ./output/rustdesk-${{ env.VERSION }}-custom-x86_64.exe
+          mv ./target/release/rustdesk-portable-packer.exe ./output/rustdesk-${{ env.VERSION }}-${{ matrix.variant.suffix }}-x86_64.exe
           ls -l ./output
 
       - name: Upload portable exe
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: rustdesk-custom-portable-x86_64
+          name: rustdesk-${{ matrix.variant.suffix }}-portable-x86_64
           path: ./output/rustdesk-*.exe
           if-no-files-found: error
 
       - name: Upload unpacked folder
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: rustdesk-custom-folder-x86_64
+          name: rustdesk-${{ matrix.variant.suffix }}-folder-x86_64
           path: ./rustdesk

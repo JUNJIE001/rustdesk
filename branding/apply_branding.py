@@ -43,6 +43,21 @@ def patch_server(server: str, key: str) -> None:
     print(f"server baked in: {server}")
 
 
+def patch_outgoing_only() -> None:
+    # Same switch a custom client's conn-type=outgoing sets: control others only,
+    # never accept incoming connections, hide this machine's ID/password panel.
+    text = CONFIG_RS.read_text(encoding="utf-8")
+    text = replace_once(
+        text,
+        "pub static ref HARD_SETTINGS: RwLock<HashMap<String, String>> = Default::default();",
+        "pub static ref HARD_SETTINGS: RwLock<HashMap<String, String>> = "
+        'RwLock::new(HashMap::from([("conn-type".to_owned(), "outgoing".to_owned())]));',
+        "HARD_SETTINGS",
+    )
+    CONFIG_RS.write_text(text, encoding="utf-8")
+    print("variant: outgoing only (controller)")
+
+
 def square(img):
     from PIL import Image
 
@@ -99,9 +114,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--server", required=True)
     parser.add_argument("--key", required=True)
+    parser.add_argument("--outgoing-only", action="store_true")
     args = parser.parse_args()
 
     patch_server(args.server, args.key)
+    if args.outgoing_only:
+        patch_outgoing_only()
 
     logo = BRANDING / "logo.png"
     if logo.exists():
