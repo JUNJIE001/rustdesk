@@ -44,7 +44,6 @@ jobs:
       matrix:
         variant:
           - { name: full, flags: "", suffix: "custom" }
-          - { name: controller, flags: "--outgoing-only", suffix: "controller" }
     env:
       TARGET: x86_64-pc-windows-msvc
       VCPKG_TRIPLET: x64-windows-static
